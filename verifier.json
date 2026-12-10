@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "id": "polymul",
+  "rules_path": "rules.md",
+  "review_standard": "polymul-self-reported-work-review-v1",
+  "objectives": [
+    {
+      "name": "work",
+      "direction": "-",
+      "unit": "weighted wasm operations",
+      "semantics": "WORK reported by the submitter: the weighted wasm operation count for 16 negacyclic multiplications in Z[X]/(X^1024+1), as printed by an unmodified copy of harness/ (bash harness/scoring/run.sh, Rust 1.100.1) run on the submitted src/algorithm/. Lower is better. On this dev challenge the number is self-reported and read by an AI reviewer; nobody re-runs the meter. The score is exactly the work value that passed work_gate, never a number inferred from prose.",
+      "score_source": {"check": "work_gate", "field": "work"},
+      "score_minimum": {"numerator": "1", "denominator": "1"},
+      "score_maximum": {"numerator": "400000000", "denominator": "1"}
+    }
+  ],
+  "allow_unscored": false,
+  "policies": {
+    "scoring": {"version": "polymul-reported-work-v1"},
+    "validity": {"version": "polymul-exact-negacyclic-v1"}
+  },
+  "supported_policies": {
+    "scoring": [
+      {
+        "selector": {"version": "polymul-reported-work-v1"},
+        "instructions": "Do not choose a number. The verifier takes work from the passing work_gate result for the declared WORK. Your job is validity: accept only when the declared WORK is backed by the submitted run log as described in the validity policy."
+      }
+    ],
+    "validity": [
+      {
+        "selector": {"version": "polymul-exact-negacyclic-v1"},
+        "instructions": "Apply rules.md to submission.json, every submitted file and the work_gate result. Return valid only if all of the following hold. (1) The submission contains its complete algorithm source under src/algorithm/ (Rust, std only, no new dependencies), except that the starting submission may name harness/src/algorithm/nuss.rs by its SHA-256 as described in rules.md; any other file it names but does not include makes it invalid. (2) mod.rs keeps the frozen contract: pub struct Plan, pub fn plan_new() -> Plan, pub fn poly_mul(plan: &mut Plan, a: &[u32; 1024], b: &[u32; 1024]) -> [u32; 1024]. (3) Reading the code, nothing in it special-cases inputs, embeds fixture data, reads files, the clock, the environment or the network, uses randomness, declares a #[global_allocator], or behaves differently on target_arch = \"wasm32\" in a way that changes results (wasm-only SIMD paths that compute the same products are allowed). (4) run.log is the output of bash harness/scoring/run.sh and contains, in this order, the native correctness test results with zero failures, the line '32/32 fixed pairs exact', the line 'metered outputs vs reference: full OK / half OK; fresh full-output check: 0 of 32 wrong', and 'WORK: <n>' with <n> equal to the declared work. (5) The approach described in README.md is consistent with the code and plausibly accounts for the declared WORK; a large drop from the current best with no matching change in the code is a reason to reject. You cannot compile or run anything: say so in the reason, and never describe WORK as verified or measured by you."
+      }
+    ]
+  },
+  "provider": {
+    "model": "gpt-6-astra",
+    "reasoning_effort": "high",
+    "max_completion_tokens": 32768,
+    "timeout_seconds": 1200,
+    "background": true,
+    "max_attempts": 1
+  },
+  "limits": {
+    "max_followups": 1,
+    "max_files": 64,
+    "max_file_bytes": 262144,
+    "max_submission_bytes": 1048576,
+    "max_initial_runs": 1,
+    "run_seconds": 20,
+    "initial_seconds": 40,
+    "followup_seconds": 20,
+    "total_seconds": 60,
+    "max_prompt_bytes": 4194304,
+    "total_review_seconds": 2400
+  },
+  "checkers": [
+    {
+      "id": "work_gate",
+      "description": "Checks that the declared WORK is a whole number from 1 to 400,000,000 and that the declared toolchain and harness are the pinned ones (Rust 1.100.1, polymul-yukon-dev-v1), then reports that WORK. It never sees submitted files and never runs the meter: a pass binds the score to the declared number, it does not establish that the number was measured.",
+      "source": "checkers/work_gate.py",
+      "files": ["checkers/work_gate.py"],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "work": {"type": "integer", "minimum": 0, "maximum": 4000000000},
+          "toolchain": {"type": "string", "minLength": 1, "maxLength": 64},
+          "harness": {"type": "string", "minLength": 1, "maxLength": 64}
+        },
+        "required": ["work", "toolchain", "harness"],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "passed": {"type": "boolean"},
+          "work": {"type": "integer", "minimum": 0, "maximum": 4000000000},
+          "message": {"type": "string", "maxLength": 128}
+        },
+        "required": ["passed", "work", "message"],
+        "additionalProperties": false
+      },
+      "required_for_score": true
+    }
+  ]
+}

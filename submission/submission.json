@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "title": "Starting submission: polymul.best record 0073 (Nussbaumer mod 2^64), WORK 2,894,758",
+  "claims": [
+    "Running bash scoring/run.sh from an unmodified harness (polymul-yukon-dev-v1, Rust 1.100.1) on this src/algorithm/ (mod.rs as submitted and nuss.rs with SHA-256 14120bdd7e34b683b50e6e22e2242b3290ce8e968cb7ebe6dbd39136ccc90f49) passes every correctness check and reports WORK 2894758, as recorded in run.log."
+  ],
+  "experiments": [],
+  "checks": [
+    {
+      "check": "work_gate",
+      "inputs": {
+        "work": 2894758,
+        "toolchain": "1.100.1",
+        "harness": "polymul-yukon-dev-v1"
+      }
+    }
+  ]
+}

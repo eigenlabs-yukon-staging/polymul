@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "name": "polymul",
+  "tracks": [
+    {
+      "name": "n1024",
+      "description": "Exact negacyclic polynomial multiplication in Z[X]/(X^1024+1) with u32 coefficients, the TFHE ring product. Score: WORK, a weighted wasm operation count for 16 multiplications, lower is better. On this dev version WORK is self-reported and AI-reviewed; Yukon does not run the meter.",
+      "category": "cryptography",
+      "mode": "pareto",
+      "promotionMode": "manual",
+      "direction": "-",
+      "objectives": [
+        {
+          "name": "work",
+          "direction": "-"
+        }
+      ],
+      "paretoPolicies": {
+        "scoring": {
+          "version": "polymul-reported-work-v1"
+        },
+        "validity": {
+          "version": "polymul-exact-negacyclic-v1"
+        }
+      },
+      "editablePaths": [
+        "submission"
+      ],
+      "submissionAdmission": {
+        "version": 1,
+        "submissionReferencesEnabled": false
+      },
+      "setupCommand": [
+        "llm-verifier",
+        "intake",
+        "--root",
+        ".",
+        "--out",
+        ".yukon/work/intake.json"
+      ],
+      "benchmarkCommand": [
+        "llm-verifier",
+        "finalize",
+        "--intake",
+        ".yukon/work/intake.json",
+        "--initial",
+        ".yukon/work/initial.json",
+        "--initial-review",
+        ".yukon/work/review.json",
+        "--score",
+        ".yukon/score.json",
+        "--dossier",
+        ".yukon/dossier.json"
+      ],
+      "scorePath": ".yukon/score.json",
+      "maxSubmissionBytes": 1048576,
+      "runner": {
+        "provider": "github-actions",
+        "workflow": "benchmark.yml",
+        "scoreArtifactName": "benchmark-score",
+        "maxConcurrentWorkflows": 2,
+        "artifactArchive": {
+          "prefixes": [
+            "llmv-",
+            "verifier-"
+          ]
+        }
+      }
+    }
+  ]
+}

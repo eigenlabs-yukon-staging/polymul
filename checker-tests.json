@@ -1,0 +1,17 @@
+[
+  {"id": "record-baseline", "check": "work_gate",
+   "inputs": {"work": 2894758, "toolchain": "1.100.1", "harness": "polymul-yukon-dev-v1"},
+   "expected": {"passed": true, "work": 2894758}},
+  {"id": "naive-schoolbook", "check": "work_gate",
+   "inputs": {"work": 319558256, "toolchain": "1.100.1", "harness": "polymul-yukon-dev-v1"},
+   "expected": {"passed": true, "work": 319558256}},
+  {"id": "zero-work-rejected", "check": "work_gate",
+   "inputs": {"work": 0, "toolchain": "1.100.1", "harness": "polymul-yukon-dev-v1"},
+   "expected": {"passed": false}},
+  {"id": "wrong-toolchain-rejected", "check": "work_gate",
+   "inputs": {"work": 2800000, "toolchain": "1.95.0", "harness": "polymul-yukon-dev-v1"},
+   "expected": {"passed": false}},
+  {"id": "upstream-harness-rejected", "check": "work_gate",
+   "inputs": {"work": 660422, "toolchain": "1.100.1", "harness": "10d9e-polymul-87c54f4"},
+   "expected": {"passed": false}}
+]
