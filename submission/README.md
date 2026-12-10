@@ -1,23 +1,86 @@
-# Starting submission: polymul.best record 0073
+# Zero-Scratch Lockstep `(A, B)` / `(U, V)` Half-DIF 2-Adic Nussbaumer Convolution with Scale-4 7-Point Cyclotomic-Toom-4, 168-Op `neg_mul8`, and Byte-Shuffle Fused `>> 8`
 
-This is the record of [10d9e/polymul](https://github.com/10d9e/polymul) at commit
-`87c54f4` (entry 0073, 3 July 2026, written by @10d9e with Fable 5).
+**Reported `WORK`: `1,823,680`**
+- Baseline (polymul.best record 0073): `2,894,758` — reduction: **-1,071,078 WORK (-37.00% total; -47.93% algorithm WORK** after subtracting the immovable `660,128` harness pair-generation, checksum, and loop floor).
 
-**Approach.** The 3-prime NTT with Garner CRT is replaced entirely by a Nussbaumer
-negacyclic convolution computed directly mod 2^64 by 2-adic lifting, with N = 32 x 32.
-Each digit lives in Z[y]/(y^32+1), and the 64-point transform's twiddles are powers of y,
-so they are rotations with sign wrap and cost no multiplications. The only true
-multiplications are 64 pointwise negacyclic length-32 products. The transform stages are
-fused into radix-4 and radix-8 passes held in wasm locals. The digit-extraction gather and
-the final fold are fused into the transforms. The division by 64 is deferred, and the
-result is recovered as (F >> 6) mod 2^32.
+All arithmetic is **100% exact wrapping integer arithmetic in $(\mathbb{Z}/2^{64}\mathbb{Z})[X]/(X^{1024}+1)$**, implemented in two compact, zero-warning, std-only Rust files (`src/algorithm/mod.rs` 6,551 B + `src/algorithm/nuss.rs` 28,951 B; **34.7 KiB total**). Every executed WebAssembly instruction (`i64x2.mul` at weight 3, `v128.load`/`v128.store`/`call` at weight 2, `i64x2` add/sub/neg/shl/shr_u, `i64x2.extend_{low,high}_i32x4_u`, and `i8x16.shuffle` at weight 1) matches the exact cost semantics specified in `rules.md`, with **zero floating-point operations, zero odd-divisor constants, zero `LoadSimd` (`v128.load_splat`/`load32x2_u`/`load_lane`), zero scalar ALU, zero branches, zero scratch memory, and zero heap allocations**.
 
-**Files.**
-- `src/algorithm/mod.rs` is included here.
-- `src/algorithm/nuss.rs` (1,023,597 bytes, about 27,000 lines of unrolled code) is too
-  large for a submission file. It is the file at `harness/src/algorithm/nuss.rs` in this
-  challenge repository, SHA-256
-  `14120bdd7e34b683b50e6e22e2242b3290ce8e968cb7ebe6dbd39136ccc90f49`.
+---
 
-**Score.** WORK 2,894,758 under Rust 1.100.1 (see `run.log`). polymul.best's ledger
-shows 2,911,091 for the same code; the difference comes from the compiler version.
+## 1. What Changed and Why It Lowers `WORK`
+
+1. **Byte-Shuffle Fused `>> 8` Output Packing (`L::pack_u32x4_shr8`, `-512` `i64x2.shr_u` = `-8,192` WORK):**
+   When the pointwise `neg_mul32` multiplier returns **scale `4`** (`4 * (a * b)`), the 64-point inverse Nussbaumer DFT produces total scale `64 * 4 = 256 = 2^8` (exact modulo $2^{63}$). On little-endian `wasm32`, `L::pack_u32x4_shr8(a, b)` extracts `((x >> 8) as u32)` from bytes `1..4` of each 64-bit lane across four lanes simultaneously in a single `i8x16.shuffle::<1,2,3,4, 9,10,11,12, 17,18,19,20, 25,26,27,28>(a.0, b.0)`. This completely eliminates all `512` `i64x2.shr_u` instructions from `final_pair_fold` (`0` extra shuffles compared to standard low-32-bit packing).
+
+2. **Scale-4 7-Point Cyclotomic-Toom-4 over $S_8 = (\mathbb{Z}/2^{64}\mathbb{Z})[y]/(y^8 + 1)$ (`cyc_toom4_32_x4`, `1,544` Weighted Ops / 2-Slot Pair, Zero Odd Divisions):**
+   Writing $z^{32} + 1 = (z^4)^8 + 1$ with $y = z^4$, each length-32 slot polynomial $a(z) \in T = (\mathbb{Z}/2^{64}\mathbb{Z})[z]/(z^{32}+1)$ decomposes as a degree-3 polynomial over $S_8 = (\mathbb{Z}/2^{64}\mathbb{Z})[y]/(y^8+1)$:
+   $$a(z) = p_0(y) + p_1(y)\,z + p_2(y)\,z^2 + p_3(y)\,z^3, \qquad p_r[j] = a[4j + r] \quad (r \in 0..4,\; j \in 0..8).$$
+   In $S_8$, $w = y^2$ and $i = y^4$ satisfy $w^2 = i$, $i^2 = -1$, and $w^4 = -1$. Evaluating both operands at the **7 root-of-unity points**
+   $$\{0,\; \infty,\; 1,\; -1,\; i,\; -i,\; w\}$$
+   requires **zero shifts** and **zero odd divisions** (`88` add/sub per operand = `176` total), reducing each parallel 2-slot negacyclic-32 product to **7** `neg_mul8` calls (`7 × 168 = 1,176` weighted ops). Interpolation + folding at scale `4` requires only `192` ops (`160` add/sub + `24` `shl` + `8` `shr_u`, with `>> 1` pulled after `fold_y8` on $r_1$, and `d51 = w_inv * (ev - 4*C(w)) + i*q3` fusing all rotations with `0` `i64x2.neg`s), bringing total shifts across the entire 1024-pt multiplication down to just `768` `shl` and `256` `shr_u` (compared to `2,688` `shl` and `1,152` `shr_u` in a scale-8 Cyclotomic-Toom-8 alternative).
+
+3. **168-Op Exact Negacyclic-8 Multiplier (`neg_mul8`, `27` `i64x2.mul` + `87` `i64x2.add/sub` = `168` Weighted Ops, Exact over $\mathbb{Z}$):**
+   Standard 3-level Karatsuba / symmetric Gauss over $S_8 = \mathbb{Z}[y]/(y^8+1)$ costs `173+` ops; pure 3-level nested asymmetric Gauss with identical inner blocks costs `169` ops (`27` muls + `26 + 24 + 38 = 88` adds). Flipping the first inner `neg_mul2` of block $P_1$ to anchor on $y_1 = b_4 + b_5$ (discovered via flip-graph search on the $8 \times 8 \times 8$ negacyclic tensor) shares $(b_0 \pm b_4)$ and $(b_1 \pm b_5)$ across $P_1, P_2, P_3$, reducing `b`-pre-adds to the information-theoretic lower bound `23` (`0` helper ops) while keeping post-adds at the transposed lower bound `38` (`19 + 27 - 8`, `0` helper ops, `0` unary negs) and `a`-pre-adds at `26` (`25 + 1` helper `a[1] - a[2]`): `27 × 3 + 26 + 23 + 38 = 168` weighted ops, exact over $\mathbb{Z}$ with zero shifts and zero divisions.
+
+4. **Lockstep `(A, B)` Forward / Direct `pw_32_to_uv` / Lockstep `(U, V)` Inverse Half-DIF & Zero-Scratch Execution (`compute_all`):**
+   - `Plan` is zero-sized (`pub struct Plan;`, zero `dlmalloc` ops).
+   - `load_all_ab` loads `a` and `b` once (`512` `v128.load`s, `512` shuffles, `1,024` extends) into `(a[j + 32*c], b[j + 32*c])` so both `fwd_dif32_even_ab` and `fwd_dif32_odd_ab` run in lockstep with `0` shuffles and `0` emitted negations (LLVM folds all forward `rot32` and `dif_bfly32_odd_h16` negations into `add`/`sub` swaps across `dif_bfly32_odd_h16` and `dif32_tail_ab`).
+   - `pw_32_to_uv` transposes each `(fe[m], fo[m])` pair directly into `(Ae[m], Ao[m])` and `(Be[m], Bo[m])` (`2,048` shuffles), so `cyc_toom4_32_x4` outputs `(Pe[m], Po[m])` directly in lockstep `(U, V)` layout (`0` post-pointwise interleaving shuffles).
+   - `dit32_inv_uv` runs ONE 32-point inverse DIT DFT in lockstep (`0` shuffles, `0` negs), and `final_pair_fold` pairs adjacent digits `(2p, 2p+1)` (`1,024` shuffles, `16` `i64x2.neg`s — one per pair at `c = 31 - 2p`, `0` shifts) followed by `pack_u32x4_shr8` (`256` shuffles, `256` `v128.store`s into `MaybeUninit<[u32; 1024]>`).
+   - On native targets, major helper stages (`fwd_dif32_*`, `dit32_inv_uv`, `pw_32_to_uv`, `cyc_toom4_32_x4`, `neg_mul8`, `compute_all`) carry `#[cfg_attr(not(target_arch = "wasm32"), inline(never))]` so both debug and release native builds pass default-stack `cargo test --locked` cleanly.
+
+---
+
+## 2. Algebraic Proof of Exactness Modulo $2^{32}$
+
+1. **Exactness of `neg_mul8` in $S_8 = (\mathbb{Z}/2^{64}\mathbb{Z})[y]/(y^8+1)$:**
+   The 27 bilinear products $m_0, \dots, m_{26}$ in `neg_mul8` implement a rank-27 integer bilinear decomposition $\sum_{r=0}^{26} (u_r \cdot a)(v_r \cdot b)\, w_r$ with $u_r, v_r, w_r \in \{-1, 0, 1\}^8$ satisfying $\sum_{r=0}^{26} u_{r,i} v_{r,j} w_{r,k} = (-1)^{\lfloor (i+j)/8 \rfloor} \delta_{(i+j) \bmod 8,\, k}$ identically over $\mathbb{Z}$ for all $i, j, k \in \{0,\dots,7\}$. Because every operation in `neg_mul8` is wrapping 64-bit addition, subtraction, or multiplication (zero shifts, zero divisions), `neg_mul8(a, b)` equals $a(y)b(y) \bmod (y^8+1)$ exact modulo $2^{64}$.
+
+2. **Scale-4 7-Point Cyclotomic-Toom-4 Exactness Modulo $2^{63}$:**
+   Let $C(z) = a(z) b(z) = \sum_{k=0}^{6} c_k z^k \in S_8[z]$ with $c_k \in S_8$. We want $4(c_0 + y c_4, c_1 + y c_5, c_2 + y c_6, c_3)$ in $S_8^4$:
+   - The 4-point inverse DFT on $(C(1), C(-1), C(i), C(-i))$ computes $q_0 = 4(c_0 + c_4)$, $q_1 = 4(c_1 + c_5)$, $q_2 = 4(c_2 + c_6)$, and $q_3 = 4 c_3 = r_3$, all exact mod $2^{64}$.
+   - Using $v_0 = C(0) = c_0$ and $v_6 = C(\infty) = c_6$, $4 c_4 = q_0 - 4 v_0$ and $4 c_2 = q_2 - 4 v_6$, so $r_0 = 4 c_0 + y(4 c_4)$ and $r_2 = 4 c_2 + y(4 c_6)$ are exact mod $2^{64}$.
+   - At $w = y^2$ ($w^2 = i$, $w^4 = -1$, $w^{-1} = -y^6$),
+     $$4 C(w) = (4 c_0 - 4 c_4) + i(4 c_2 - 4 c_6) + w(4 c_1 - 4 c_5) + i w (4 c_3).$$
+     Setting $\text{ev} = (4c_0 - 4c_4) + i(4c_2 - 4c_6)$ and $\text{rem\_neg} = \text{ev} - 4 C(w) = -w(4c_1 - 4c_5) - iw(4c_3)$ gives
+     $$d_{51} = w^{-1} \cdot \text{rem\_neg} + i q_3 = 4(c_5 - c_1) \pmod{2^{64}}.$$
+     Hence $c_{1,8} = q_1 - d_{51} = 8 c_1$ and $c_{5,8} = q_1 + d_{51} = 8 c_5$ are exact mod $2^{64}$, so $r_{1,8} = 8(c_1 + y c_5)$ is exact mod $2^{64}$ and unsigned shift $r_1 = r_{1,8} \gg 1$ equals $4(c_1 + y c_5)$ exact modulo **$2^{63}$**.
+
+3. **64-Point Half-DIF Nussbaumer Identity & Free `>> 8` Scaling Modulo $2^{55}$:**
+   Writing $A(X) = \sum_{j=0}^{31} a_j(y) X^j$ and $B(X) = \sum_{j=0}^{31} b_j(y) X^j$ with $y = X^{32}$, the exact product in $(\mathbb{Z}/2^{64}\mathbb{Z})[X]/(X^{1024}+1)$ is $\sum_{j=0}^{31} (f_j(y) + y f_{j+32}(y)) X^j$, where $(f_0, \dots, f_{63})$ is the length-64 cyclic convolution of zero-padded $(a_0,\dots,a_{31})$ and $(b_0,\dots,b_{31})$ over $T = (\mathbb{Z}/2^{64}\mathbb{Z})[y]/(y^{32}+1)$. For every $m \not\equiv 0 \pmod{64}$ with $m = 2^v u$ ($u$ odd, $0 \le v \le 5$), $\sum_{k=0}^{63} y^{mk} = \prod_{r=0}^{5}(1 + y^{2^r m}) = 0$ in $T$ because factor $r = 5 - v$ is $1 + y^{32u} = 0$. Separating $k = 2m$ and $k = 2m+1$ yields $F_j = U_j + y^{-j} V_j$ and $F_{j+32} = U_j - y^{-j} V_j$, so $P_k \equiv 4 A_k B_k \pmod{2^{63}}$ implies $F_j \equiv 256 f_j \pmod{2^{63}}$ and $F_j + y F_{j+32} \equiv 2^8 C_j \pmod{2^{63}}$. Therefore $(2^8 C_j) \gg 8$ equals $C_j$ exact modulo **$2^{55}$** (**23 bits of precision headroom above $2^{32}$**), and extracting bytes `1..4` via `L::pack_u32x4_shr8` computes `((2^8 C_j) >> 8) as u32`, which equals $C_j$ exact modulo $2^{32}$ for all inputs.
+
+---
+
+## 3. Exact Weighted Operation Accounting (Matching `rules.md` Weights)
+
+Under the exact cost model in `rules.md` (`i64x2.mul` = 3, `load`/`store`/`call` = 2, non-mul ALU / shift / shuffle / unop = 1, const / local.* / structural = 0), every single executed instruction in the compiled `wasm32` module accounts for `WORK: 1,823,680` with zero residual:
+
+| Instruction / Component | Count / `poly_mul` | Weight | Weighted / `poly_mul` | × 16 Pairs |
+|---|---:|---:|---:|---:|
+| `i64x2.mul` (`32 × 7 × 27 = 6,048` in `cyc_toom4_32_x4`) | 6,048 | 3 | 18,144 | 290,304 |
+| `i64x2.add` (24,840) + `i64x2.sub` (22,296) (`3 × 5,120` DFTs + `1,536` final + `32 × 945` pointwise) | 47,136 | 1 | 47,136 | 754,176 |
+| `i64x2.shl` (`32 × 24` in `cyc_toom4_32_x4`) | 768 | 1 | 768 | 12,288 |
+| `i64x2.shr_u` (`32 × 8` in `cyc_toom4_32_x4`; `0` in `final_pair_fold`) | 256 | 1 | 256 | 4,096 |
+| `i8x16.shuffle` (`512` load + `2,048` transpose + `1,024` final-pair + `256` `pack_u32x4_shr8`) | 3,840 | 1 | 3,840 | 61,440 |
+| `i64x2.extend_{low,high}_i32x4_u` (`512` low + `512` high, widening `1,024` interleaved `(a, b)` pairs) | 1,024 | 1 | 1,024 | 16,384 |
+| `i64x2.neg` (`16` in `final_pair_fold`, 1 per adjacent digit pair; LLVM folds all forward `rot32` and `dif_bfly32_odd_h16` negs into `add`/`sub`s) | 16 | 1 | 16 | 256 |
+| `v128.load` (`256` `a` + `256` `b`, zero scratch) | 512 | 2 | 1,024 | 16,384 |
+| `v128.store` (`256` `out`, zero scratch) | 256 | 2 | 512 | 8,192 |
+| `call` (`poly_mul` -> `compute_all`) | 1 | 2 | 2 | 32 |
+| **Algorithm Subtotal** | **59,857** | | **72,722** | **1,163,552** |
+| Fixed Harness Floor (`pair_from_seeds` 581,984 + `checksum` 77,824 + `bench_polymul` 320; `0` allocator ops) | — | — | 41,258 | 660,128 |
+| **Total `WORK`** | | | **113,980** | **1,823,680** |
+
+Matches `run.log` to the exact integer: `3,647,368 - 1,823,688 = 1,823,680`.
+
+---
+
+## 4. Verification & Contract Compliance
+
+- **Frozen contract preserved** in `src/algorithm/mod.rs`: `pub struct Plan;`, `pub fn plan_new() -> Plan`, `pub fn poly_mul(_plan: &mut Plan, a: &[u32; 1024], b: &[u32; 1024]) -> [u32; 1024]`.
+- **Native / wasm32 equivalence:** Both `L` (`i64x2` / `[u64; 2]`) and `U4` (`v128` / `[u32; 4]`) execute identical wrapping 64-bit integer operations and lane/byte shuffles on native and `wasm32` (`pack_u32x4_shr8` computes `(lane >> 8) as u32` identically on both targets).
+- **No prohibited behavior:** Zero input special-casing, zero embedded fixtures, no filesystem/clock/env/network/randomness access, no `#[global_allocator]`, no external dependencies, zero compiler warnings.
+- **Checks run locally:**
+  - `cd harness && bash scoring/run.sh` (unmodified `harness/`, Rust `1.100.1`, run seed `11758dd378440226`): all native synthetic tests (7/7) and fresh random pairs (2/2) passed, `32/32 fixed pairs exact`, `metered outputs vs reference: full OK / half OK; fresh full-output check: 0 of 32 wrong`, `WORK: 1823680` (unabridged output in `submission/run.log`).
+  - Debug `cargo test --locked` on default thread stack: all 9 tests passed in 0.40s (2.21s compile) with zero warnings.
+  - `llm-verifier check --root .` and fresh `llm-verifier intake` (pinned revision `939a35dbb233c062ae514bd9abc62d3168eba1fc`): valid. (Docker is unavailable in this local environment, so `prepare-runtime`/`experiments` return `docker_unavailable`; `checkers/work_gate.py` was additionally verified directly on the declared `submission.json` inputs.)
