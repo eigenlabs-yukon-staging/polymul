@@ -1,15 +1,15 @@
 {
   "version": 1,
-  "title": "Starting submission: polymul.best record 0073 (Nussbaumer mod 2^64), WORK 2,894,758",
+  "title": "Zero-scratch shuffle-free-load (even, odd)-lockstep Half-DIF 2-adic Nussbaumer + scale-4 7-pt Cyclotomic-Toom-4 + 166-op mixed high-unit neg_mul8 + byte-shuffle >> 8 (WORK 1,813,440)",
   "claims": [
-    "Running bash scoring/run.sh from an unmodified harness (polymul-yukon-dev-v1, Rust 1.100.1) on this src/algorithm/ (mod.rs as submitted and nuss.rs with SHA-256 14120bdd7e34b683b50e6e22e2242b3290ce8e968cb7ebe6dbd39136ccc90f49) passes every correctness check and reports WORK 2894758, as recorded in run.log."
+    "Running bash scoring/run.sh from an unmodified harness (polymul-yukon-dev-v1, Rust 1.100.1) on the complete submitted src/algorithm/ (mod.rs, nuss.rs) passes every correctness check (native synthetic tests, fresh random pairs, 32/32 fixed pairs exact, and wasm metered reference + 32 fresh full-output checks) and reports WORK 1813440, as recorded in run.log."
   ],
   "experiments": [],
   "checks": [
     {
       "check": "work_gate",
       "inputs": {
-        "work": 2894758,
+        "work": 1813440,
         "toolchain": "1.100.1",
         "harness": "polymul-yukon-dev-v1"
       }
