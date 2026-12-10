@@ -1,5 +1,5 @@
-$ bash scoring/run.sh   (run 2026-12-09 in the polymul Yukon-edition repo, where the script sat at .yukon/run.sh; Rust 1.100.1; harness polymul-yukon-dev-v1)
-run seed: ac94e12cb05fcedf
+$ cd harness && cp ../submission/src/algorithm/*.rs src/algorithm/ && bash scoring/run.sh
+run seed: ee7e014d0a6a902d
 == contract ==
 == correctness gate (native: synthetic tests + fresh random pairs) ==
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
@@ -8,11 +8,68 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 == native fixed-corpus check ==
+warning: unused variable: `p2v`
+    --> src/algorithm/mod.rs:1008:58
+     |
+1008 | unsafe fn dit_l1_in2p(t: &mut [u64; 16], jcpv: L, pv: L, p2v: L, cav: L) {
+     |                                                          ^^^ help: if this is intentional, prefix it with an underscore: `_p2v`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> src/algorithm/mod.rs:1130:9
+     |
+1130 |     let mut s = |q: usize, v: L| L::store(p.add(q * 16), v);
+     |         ----^
+     |         |
+     |         help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `loadu` is never used
+   --> src/algorithm/mod.rs:365:15
+    |
+303 | impl L {
+    | ------ associated function in this implementation
+...
+365 |     unsafe fn loadu(p: *const u64) -> L {
+    |               ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
 32/32 fixed pairs exact
 == metered WORK (wasm, fresh pairs, outputs checked against the reference) ==
-full 32 pairs -> checksum 2078558652 (cost 8918148)
-half 16 pairs -> checksum 1602574261 (cost 6023390)
+warning: unused variable: `p2v`
+    --> /workspace/polysub/harness/src/algorithm/mod.rs:1008:58
+     |
+1008 | unsafe fn dit_l1_in2p(t: &mut [u64; 16], jcpv: L, pv: L, p2v: L, cav: L) {
+     |                                                          ^^^ help: if this is intentional, prefix it with an underscore: `_p2v`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> /workspace/polysub/harness/src/algorithm/mod.rs:1130:9
+     |
+1130 |     let mut s = |q: usize, v: L| L::store(p.add(q * 16), v);
+     |         ----^
+     |         |
+     |         help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `loadu` is never used
+   --> /workspace/polysub/harness/src/algorithm/mod.rs:216:15
+    |
+146 | impl L {
+    | ------ associated function in this implementation
+...
+216 |     unsafe fn loadu(p: *const u64) -> L {
+    |               ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+full 32 pairs -> checksum 1989620736 (cost 8918148)
+half 16 pairs -> checksum 3230253714 (cost 6023390)
 metered outputs vs reference: full OK / half OK; fresh full-output check: 0 of 32 wrong
 WORK: 2894758 (weighted deterministic compute cost for 16 extra pairs; lower is faster)
 SCORE: 2894758
-run exit 0
