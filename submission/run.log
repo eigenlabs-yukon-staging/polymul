@@ -1,18 +1,16 @@
-$ bash scoring/run.sh   (run 2026-12-09 in the polymul Yukon-edition repo, where the script sat at .yukon/run.sh; Rust 1.100.1; harness polymul-yukon-dev-v1)
-run seed: ac94e12cb05fcedf
+run seed: e8d7b7110474223d
 == contract ==
 == correctness gate (native: synthetic tests + fresh random pairs) ==
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 == native fixed-corpus check ==
 32/32 fixed pairs exact
 == metered WORK (wasm, fresh pairs, outputs checked against the reference) ==
-full 32 pairs -> checksum 2078558652 (cost 8918148)
-half 16 pairs -> checksum 1602574261 (cost 6023390)
+full 32 pairs -> checksum 2923427035 (cost 3568712)
+half 16 pairs -> checksum 3250865637 (cost 1784360)
 metered outputs vs reference: full OK / half OK; fresh full-output check: 0 of 32 wrong
-WORK: 2894758 (weighted deterministic compute cost for 16 extra pairs; lower is faster)
-SCORE: 2894758
-run exit 0
+WORK: 1784352 (weighted deterministic compute cost for 16 extra pairs; lower is faster)
+SCORE: 1784352
